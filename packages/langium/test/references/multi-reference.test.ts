@@ -8,7 +8,7 @@ import { describe, test, expect, afterEach } from 'vitest';
 import { createServicesForGrammar } from 'langium/grammar';
 import { clearDocuments, parseHelper } from 'langium/test';
 import { expandToString } from 'langium/generate';
-import { AstUtils, type MultiReference } from 'langium';
+import { AstUtils, type MultiReference, URI } from 'langium';
 
 const languageService = await createServicesForGrammar({
     grammar: `
@@ -134,6 +134,22 @@ describe('Multi Reference', () => {
             expect(refs[i].segment.range.start.line).toBe(i * 2);
             expect(text.substring(refs[i].segment.offset, refs[i].segment.end)).toBe('Alice');
         }
+    });
+
+    test('Restricts multi-reference declarations and usages to the requested document', async () => {
+        const other = await parse('person Alice', { documentUri: 'file:///other.txt' });
+        const local = await parse('person Alice\nhello Alice', { documentUri: 'file:///local.txt' });
+        const [alice] = AstUtils.streamContents(local.parseResult.value).toArray();
+        const locations = (documentUri?: URI) => references.findReferences(alice, { includeDeclaration: true, documentUri })
+            .map(ref => [ref.sourceUri.toString(), ref.segment.range.start.line])
+            .toArray();
+
+        const declaration = [local.uri.toString(), 0];
+        const usage = [local.uri.toString(), 1];
+        const otherDeclaration = [other.uri.toString(), 0];
+        expect(locations()).to.have.deep.members([declaration, usage, otherDeclaration]);
+        expect(locations(local.uri)).to.have.deep.members([declaration, usage]);
+        expect(locations(URI.parse(other.uri.toString()))).to.have.deep.members([otherDeclaration]);
     });
 
 });

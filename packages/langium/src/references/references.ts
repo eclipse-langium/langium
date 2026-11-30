@@ -160,7 +160,11 @@ export class DefaultReferences implements References {
     findReferences(targetNode: AstNode, options: FindReferencesOptions): Stream<ReferenceDescription> {
         const refs: ReferenceDescription[] = [];
         if (options.includeDeclaration) {
-            refs.push(...this.getSelfReferences(targetNode));
+            for (const ref of this.getSelfReferences(targetNode)) {
+                if (!options.documentUri || UriUtils.equals(ref.sourceUri, options.documentUri)) {
+                    refs.push(ref);
+                }
+            }
         }
         let indexReferences = this.index.findAllReferences(targetNode, this.nodeLocator.getAstNodePath(targetNode));
         if (options.documentUri) {
