@@ -72,13 +72,12 @@ function processRule(rule: ast.AbstractRule, ctx: GeneratorContext): string {
 }
 
 function processInfix(rule: ast.InfixRule, ctx: GeneratorContext): string {
-    const infixRuleName = processName(rule.name, ctx);
     const variation = collectArguments(rule.call.rule.ref, rule.call.arguments, ctx);
     const ruleName = rule.call.rule.ref?.name ?? rule.call.rule.$refText;
     const call = processName(ruleName, ctx, variation);
     const operators = rule.operators.precedences.flatMap(prec => prec.operators.map(op => `"${op.value}"`));
     const allOperators = `(${operators.join(' | ')})`;
-    return `${infixRuleName} ::= ${call} (${allOperators} ${call})*`;
+    return `${call} (${allOperators} ${call})*`;
 }
 
 function processElement(element: ast.AbstractElement, ctx: GeneratorContext): string {

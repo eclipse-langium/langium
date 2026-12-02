@@ -22,6 +22,20 @@ describe('BNF generator', () => {
         expect(generated).toBe(EXPECTED_BNF);
     });
 
+    test.each([
+        ['GBNF', 'expression ::= atom (("+") atom)*'],
+        ['EBNF', '<Expression> ::= <Atom> (("+") <Atom>)*']
+    ] as const)('%s - Infix rule declaration', async (dialect, expected) => {
+        const result = await parseGrammar(`
+            grammar Arithmetic
+            entry Model: expression=Expression;
+            infix Expression on Atom: '+';
+            Atom: value=('x' | 'y');
+        `);
+        const generated = generateBnf([result.value], { dialect });
+        expect(generated.split(/\r?\n/)).toContain(expected);
+    });
+
     test('GBNF - Fragment, comment generation', async () => {
         const result = await parseGrammar(GRAMMAR_WITH_FRAGMENT);
         const generated = generateBnf([result.value]);
