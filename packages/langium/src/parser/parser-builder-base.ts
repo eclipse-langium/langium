@@ -141,7 +141,9 @@ function buildInfixRule(ctx: ParserContext, rule: InfixRule): Method {
         $type: 'Alternatives',
         elements: allKeywords
     };
-    const operatorAssignment: Assignment = {
+    const keywordsByTokenId = new Map<number, string | null>();
+    const operatorAssignment: Assignment & { $infixKeywords: ReadonlyMap<number, string | null> } = {
+        $infixKeywords: keywordsByTokenId,
         $container: innerGroup,
         $type: 'Assignment',
         feature: 'operators',
@@ -154,10 +156,16 @@ function buildInfixRule(ctx: ParserContext, rule: InfixRule): Method {
         $container: innerGroup
     };
     innerGroup.elements.push(operatorAssignment, part2Assignment);
-    const tokens = allKeywords.map(e => ctx.tokens[e.value]);
-    const orAlts: Array<IOrAlt<unknown>> = tokens.map((token, index) => ({
-        ALT: () => ctx.parser.consume(index, token, operatorAssignment)
-    }));
+    const orAlts: Array<IOrAlt<unknown>> = allKeywords.map((keyword, index) => {
+        const token = ctx.tokens[keyword.value];
+        const tokenId = token.tokenTypeIdx;
+        if (tokenId !== undefined) {
+            const previous = keywordsByTokenId.get(tokenId);
+            // A shared token type cannot identify a single grammar keyword.
+            keywordsByTokenId.set(tokenId, previous === undefined || previous === keyword.value ? keyword.value : null);
+        }
+        return { ALT: () => ctx.parser.consume(index, token, operatorAssignment) };
+    });
     let subrule: Rule;
     return withArgsSlot(slot => {
         const many = {

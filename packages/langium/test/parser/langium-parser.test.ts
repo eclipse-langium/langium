@@ -4,7 +4,7 @@
  * terms of the MIT License, which is available in the project root.
  ******************************************************************************/
 
-import { EmptyFileSystem, type AstNode, type LangiumCoreServices } from 'langium';
+import { EmptyFileSystem, type AstNode, type LangiumCoreServices, type LangiumParser } from 'langium';
 import { describe, expect, test, beforeEach } from 'vitest';
 import { createLangiumGrammarServices, createServicesForGrammar  } from 'langium/grammar';
 import { parseHelper  } from 'langium/test';
@@ -122,11 +122,11 @@ describe('Infix operator parsing', async () => {
         entry Model: expr=Expr;
         Expr: BinaryExpr;
         infix BinaryExpr on PrimaryExpr:
-            '*' | '/'
-            > '+' | '-'
-            > right assoc '=' | '*=' | '/=' | '+=' | '-=';
+            '*' | '/' | 'and'
+            > '+' | '-' | 'or'
+            > right assoc '=' | '*=' | '/=' | '+=' | '-=' | 'implies';
 
-        PrimaryExpr: '(' expr=Expr ')' | value=Number;
+        PrimaryExpr: '(' expr=Expr ')' | value=(Number | 'true' | 'false');
 
         terminal Number: /[0-9]+/;
         hidden terminal WS: /\\s+/;
@@ -164,6 +164,34 @@ describe('Infix operator parsing', async () => {
         await expectExpr('1 + 2 + 3', '((1 + 2) + 3)');
         // Note that = is right associative. If it were left associative, the result would be ((1 = 2) = 3)
         await expectExpr('1 = 2 = 3', '(1 = (2 = 3))');
+    });
+
+    function checkGrouping(parser: LangiumParser, input: string, expected: string): void {
+        const result = parser.parse<ExprModel>(input);
+        expect(result.lexerErrors).toHaveLength(0);
+        expect(result.parserErrors).toHaveLength(0);
+        expect(stringifyExpr(result.value.expr)).toBe(expected);
+    }
+
+    test('Uses the declared precedence and associativity for case-insensitive operators', async () => {
+        const language = await createServicesForGrammar({
+            grammar, languageMetaData: { ...services.LanguageMetaData, caseInsensitive: true }
+        });
+        const parser = language.parser.LangiumParser;
+        checkGrouping(parser, 'true or false AND false', '(true or (false AND false))');
+        checkGrouping(parser, 'false IMPLIES true IMPLIES false', '(false IMPLIES (true IMPLIES false))');
+    });
+
+    test.each([
+        [true, '(1 + (2 + 3))'],
+        [false, '((1 + 2) + 3)']
+    ] as const)('Groups converted operators with caseInsensitive=%s', async (caseInsensitive, expected) => {
+        const language = await createServicesForGrammar({
+            grammar,
+            languageMetaData: { ...services.LanguageMetaData, caseInsensitive },
+            module: { parser: { ValueConverter: () => ({ convert: (text: string) => text === '/' ? '+' : text }) } }
+        });
+        checkGrouping(language.parser.LangiumParser, '1 + 2 / 3', expected);
     });
 
     test('Should parse incomplete infix operator', async () => {
