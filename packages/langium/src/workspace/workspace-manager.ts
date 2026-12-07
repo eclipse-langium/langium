@@ -177,22 +177,30 @@ export class DefaultWorkspaceManager implements WorkspaceManager {
     /**
      * Load the documents for the given URIs, found by `traverseFolder`, and add them to the collector.
      * A file that no longer exists, because it was deleted after the folder was traversed, is skipped;
-     * if it is created again, the next document update picks it up. Any other failure fails the startup.
+     * if it is created again, the next document update picks it up. A file that exists is loaded once more,
+     * as it may have been recreated in the meantime; if that fails as well, the startup fails.
      */
     protected async loadWorkspaceDocuments(uris: Stream<URI>, collector: (document: LangiumDocument) => void): Promise<void> {
-        await Promise.all(uris.map(async uri => {
+        // Wait for every document, also if one fails, so that none is still loading once `ready` resolves
+        const results = await Promise.allSettled(uris.map(async uri => {
             let document: LangiumDocument;
             try {
                 document = await this.langiumDocuments.getOrCreateDocument(uri);
             } catch (e) {
-                if (await this.fileSystemProvider.exists(uri)) {
-                    throw e;
+                if (!await this.fileSystemProvider.exists(uri).catch(() => true)) {
+                    console.error('Skipping workspace document that no longer exists: ' + uri.toString(true), e);
+                    return;
                 }
-                console.error('Skipping workspace document that no longer exists: ' + uri.toString(true), e);
-                return;
+                // The file exists: it may have been recreated since the failed read, so try once more;
+                // if that fails as well (e.g. in the parser), the startup fails
+                document = await this.langiumDocuments.getOrCreateDocument(uri);
             }
             collector(document);
         }));
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) {
+            throw failure.reason;
+        }
     }
 
     /**
