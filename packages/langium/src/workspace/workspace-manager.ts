@@ -32,6 +32,7 @@ export interface WorkspaceManager {
     /**
      * A promise that resolves when the workspace manager is ready to be used.
      * Use this to ensure that the workspace manager has finished its initialization.
+     * It also resolves if the initialization failed; the failure is reported by `initialized`.
      */
     readonly ready: Promise<void>;
 
@@ -175,8 +176,8 @@ export class DefaultWorkspaceManager implements WorkspaceManager {
 
     /**
      * Load the documents for the given URIs, found by `traverseFolder`, and add them to the collector.
-     * A file that cannot be read, e.g. because it was deleted after the folder was traversed, is skipped,
-     * like a folder that cannot be read; if it is created again, the next document update picks it up.
+     * A file that no longer exists, because it was deleted after the folder was traversed, is skipped;
+     * if it is created again, the next document update picks it up. Any other failure fails the startup.
      */
     protected async loadWorkspaceDocuments(uris: Stream<URI>, collector: (document: LangiumDocument) => void): Promise<void> {
         await Promise.all(uris.map(async uri => {
@@ -184,7 +185,10 @@ export class DefaultWorkspaceManager implements WorkspaceManager {
             try {
                 document = await this.langiumDocuments.getOrCreateDocument(uri);
             } catch (e) {
-                console.error('Failure to load workspace document ' + uri.toString(true), e);
+                if (await this.fileSystemProvider.exists(uri)) {
+                    throw e;
+                }
+                console.error('Skipping workspace document that no longer exists: ' + uri.toString(true), e);
                 return;
             }
             collector(document);

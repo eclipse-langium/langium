@@ -73,6 +73,24 @@ describe('DefaultWorkspaceManager', () => {
         expect(documents.getDocument(vanishedUri)?.state).toBeGreaterThanOrEqual(DocumentState.Linked);
     });
 
+    test('fails the startup if a file that exists cannot be loaded', async () => {
+        const { shared } = await createServices();
+        const workspaceManager = shared.workspace.WorkspaceManager;
+        const parser = shared.ServiceRegistry.getServices(keptUri).parser.AsyncParser;
+        const parse = parser.parse.bind(parser);
+        const failure = new Error('parser failed');
+        // A failure other than reading the file, e.g. a bug in the parser, must not be mistaken for a vanished file
+        vi.spyOn(parser, 'parse').mockImplementation(async (text, token) => {
+            if (text === 'item b') {
+                throw failure;
+            }
+            return parse(text, token);
+        });
+
+        await expect(workspaceManager.initializeWorkspace([workspaceFolder])).rejects.toBe(failure);
+        await expect(workspaceManager.ready).resolves.toBeUndefined();
+    });
+
     test('resolves ready even if the startup fails', async () => {
         const { shared } = await createServices();
         const workspaceManager = shared.workspace.WorkspaceManager;
