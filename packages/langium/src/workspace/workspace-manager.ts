@@ -187,8 +187,9 @@ export class DefaultWorkspaceManager implements WorkspaceManager {
             try {
                 document = await this.langiumDocuments.getOrCreateDocument(uri);
             } catch (e) {
+                // Like a folder in `traverseFolder`, a file that cannot be accessed counts as not found
                 if (!await this.fileSystemProvider.exists(uri).catch(() => true)) {
-                    console.error('Skipping workspace document that no longer exists: ' + uri.toString(true), e);
+                    console.error('Skipping workspace document that cannot be found: ' + uri.toString(true), e);
                     return;
                 }
                 // The file exists: it may have been recreated since the failed read, so try once more;
