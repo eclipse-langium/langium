@@ -149,28 +149,44 @@ export class DefaultWorkspaceManager implements WorkspaceManager {
                 this.langiumDocuments.addDocument(document);
             }
         };
-        // Even though we don't await the initialization of the workspace manager,
-        // we can still assume that all library documents and file documents are loaded by the time we start building documents.
-        // The mutex prevents anything from performing a workspace build until we check the cancellation token
-        await this.loadAdditionalDocuments(folders, collector);
-        const uris: URI[] = [];
-        await Promise.all(
-            folders.map(wf => this.getRootFolder(wf))
-                .map(async entry => this.traverseFolder(entry, uris))
-        );
-        const uniqueUris = stream(uris)
-            // Ensure that we only create one document per URI/file
-            .distinct(uri => uri.toString())
-            // Also ensure that the documents don't already exist
-            .filter(uri => !this.langiumDocuments.hasDocument(uri));
-        await this.loadWorkspaceDocuments(uniqueUris, collector);
-        this._ready.resolve();
+        try {
+            // Even though we don't await the initialization of the workspace manager,
+            // we can still assume that all library documents and file documents are loaded by the time we start building documents.
+            // The mutex prevents anything from performing a workspace build until we check the cancellation token
+            await this.loadAdditionalDocuments(folders, collector);
+            const uris: URI[] = [];
+            await Promise.all(
+                folders.map(wf => this.getRootFolder(wf))
+                    .map(async entry => this.traverseFolder(entry, uris))
+            );
+            const uniqueUris = stream(uris)
+                // Ensure that we only create one document per URI/file
+                .distinct(uri => uri.toString())
+                // Also ensure that the documents don't already exist
+                .filter(uri => !this.langiumDocuments.hasDocument(uri));
+            await this.loadWorkspaceDocuments(uniqueUris, collector);
+        } finally {
+            // Settle `ready` even if loading failed: document updates wait for it,
+            // so leaving it pending would block every later build until the server is restarted
+            this._ready.resolve();
+        }
         return documents;
     }
 
+    /**
+     * Load the documents for the given URIs, found by `traverseFolder`, and add them to the collector.
+     * A file that cannot be read, e.g. because it was deleted after the folder was traversed, is skipped,
+     * like a folder that cannot be read; if it is created again, the next document update picks it up.
+     */
     protected async loadWorkspaceDocuments(uris: Stream<URI>, collector: (document: LangiumDocument) => void): Promise<void> {
         await Promise.all(uris.map(async uri => {
-            const document = await this.langiumDocuments.getOrCreateDocument(uri);
+            let document: LangiumDocument;
+            try {
+                document = await this.langiumDocuments.getOrCreateDocument(uri);
+            } catch (e) {
+                console.error('Failure to load workspace document ' + uri.toString(true), e);
+                return;
+            }
             collector(document);
         }));
     }
