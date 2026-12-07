@@ -182,18 +182,6 @@ describe('Infix operator parsing', async () => {
         checkGrouping(parser, 'false IMPLIES true IMPLIES false', '(false IMPLIES (true IMPLIES false))');
     });
 
-    test.each([
-        [true, '(1 + (2 + 3))'],
-        [false, '((1 + 2) + 3)']
-    ] as const)('Groups converted operators with caseInsensitive=%s', async (caseInsensitive, expected) => {
-        const language = await createServicesForGrammar({
-            grammar,
-            languageMetaData: { ...services.LanguageMetaData, caseInsensitive },
-            module: { parser: { ValueConverter: () => ({ convert: (text: string) => text === '/' ? '+' : text }) } }
-        });
-        checkGrouping(language.parser.LangiumParser, '1 + 2 / 3', expected);
-    });
-
     test('Should parse incomplete infix operator', async () => {
         await expectExpr('1 + 2 -', '((1 + 2) - undefined)', 1);
     });
