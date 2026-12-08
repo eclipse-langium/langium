@@ -1,5 +1,9 @@
 # Change Log of `generator-langium`
 
+## v4.5.0 (Dec. 2026)
+
+* Update the generated code for the 4.5.0 release, including `vscode-languageclient` 12.0 and `vscode-languageserver` 11.0 ([#2291](https://github.com/eclipse-langium/langium/pull/2291)).
+
 ## v4.4.0 (Sep. 2026)
 
 * Update the generated code for the 4.4.0 release.

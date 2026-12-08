@@ -1,5 +1,27 @@
 # Change Log of `langium`
 
+## v4.5.0 (Dec. 2026)
+
+* Add a validation that detects left-recursive parser rules ([#2245](https://github.com/eclipse-langium/langium/pull/2245)).
+* Add an optional shared CodeLens provider that supports deferred resolution through `codeLens/resolve` requests ([#2252](https://github.com/eclipse-langium/langium/pull/2252)).
+* Add an opt-in `buildCst: false` parser option that builds only the AST, for headless one-shot builds ([#2272](https://github.com/eclipse-langium/langium/pull/2272)).
+* Improve the performance of parsing, linking, indexing and validation by removing per-node and per-invocation allocations, and reduce the memory that the index retains for AST node paths ([#2268](https://github.com/eclipse-langium/langium/pull/2268), [#2269](https://github.com/eclipse-langium/langium/pull/2269), [#2270](https://github.com/eclipse-langium/langium/pull/2270), [#2271](https://github.com/eclipse-langium/langium/pull/2271), [#2273](https://github.com/eclipse-langium/langium/pull/2273), [#2282](https://github.com/eclipse-langium/langium/pull/2282)).
+* Fix infix operator precedence and associativity in case-insensitive languages ([#2299](https://github.com/eclipse-langium/langium/pull/2299)).
+* Fix a stray `DEDENT` token after a trailing indented comment in the indentation-aware lexer ([#2286](https://github.com/eclipse-langium/langium/pull/2286)).
+* Fix call and type hierarchy items that used the URI of the reference instead of the URI of the declaration ([#2280](https://github.com/eclipse-langium/langium/pull/2280)).
+* Fix document highlights for references that resolve to declarations in multiple files ([#2290](https://github.com/eclipse-langium/langium/pull/2290)).
+* A workspace document that fails to load at startup is now logged and skipped instead of failing the whole workspace build ([#2301](https://github.com/eclipse-langium/langium/pull/2301)).
+* Fix the profiler: validation with the `validating` category no longer drops diagnostics, and profiling records keep their sub-task entries ([#2276](https://github.com/eclipse-langium/langium/pull/2276), [#2279](https://github.com/eclipse-langium/langium/pull/2279)).
+* Update `vscode-languageserver` to 11.0 and `vscode-languageserver-protocol` to 3.18.7 ([#2249](https://github.com/eclipse-langium/langium/pull/2249), [#2291](https://github.com/eclipse-langium/langium/pull/2291)).
+
+### Breaking Changes
+
+* As a consequence of the language server update, Langium now requires updated versions of the language-server packages:
+  * `"vscode-languageserver": "~11.0.2"`
+  * `"vscode-languageserver-protocol": "~3.18.7"`
+  * `"vscode-languageserver-types": "~3.18.6"`
+* Subclasses of `AbstractLangiumParser` that override `finalize()` must call `super.finalize()` ([#2271](https://github.com/eclipse-langium/langium/pull/2271)).
+
 ## v4.4.2 (Nov. 2026)
 
 * Dropped the update to `vscode-languageserver` version 11.0. The dependency is back to version `~10.1.0`. Version 4.5.0 will feature an update to the dependency instead.

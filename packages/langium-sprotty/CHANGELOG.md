@@ -1,5 +1,10 @@
 # Change Log of `langium-sprotty`
 
+## v4.5.0 (Dec. 2026)
+
+* Update the internal `langium` version to 4.5.0.
+* Update `vscode-languageserver` to 11.0 ([#2249](https://github.com/eclipse-langium/langium/pull/2249), [#2291](https://github.com/eclipse-langium/langium/pull/2291)).
+
 ## v4.4.2 (Nov. 2026)
 
 * Dropped the update to `vscode-languageserver` version 11.0. The dependency is back to version `~10.1.0`. Version 4.5.0 will feature an update to the dependency instead.
