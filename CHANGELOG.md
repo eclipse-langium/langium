@@ -10,6 +10,7 @@ We maintain separate change logs for the individual packages:
 
 ## Closed Issues and PRs
 
+* [v4.5.0](https://github.com/eclipse-langium/langium/milestone/22?closed=1)
 * [v4.4.0](https://github.com/eclipse-langium/langium/milestone/21?closed=1)
 * [v4.3.0](https://github.com/eclipse-langium/langium/milestone/20?closed=1)
 * [v4.2.0](https://github.com/eclipse-langium/langium/milestone/19?closed=1)
