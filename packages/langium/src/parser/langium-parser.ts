@@ -48,6 +48,8 @@ interface InfixElement {
     $cstNode: CompositeCstNode;
     parts?: AstNode[];
     operators?: string[];
+    /** The token type index of each operator, parallel to `operators`. */
+    operatorTokens?: number[];
 }
 
 function isDataTypeNode(node: { $type: string | symbol | undefined }): node is DataTypeNode {
@@ -267,7 +269,7 @@ export class LangiumParser extends AbstractLangiumParser {
     private lexerResult?: LexerResult;
     private stack: any[] = [];
     private assignmentMap = new Map<AbstractElement, AssignmentElement | undefined>();
-    private operatorPrecedence = new Map<string, Map<string, OperatorPrecedence>>();
+    private operatorPrecedence = new Map<string, Map<number, OperatorPrecedence>>();
 
     /**
      * Whether the current parser run builds a CST, see {@link ParserOptions.buildCst}.
@@ -331,11 +333,13 @@ export class LangiumParser extends AbstractLangiumParser {
 
     private registerPrecedenceMap(rule: InfixRule): void {
         const name = rule.name;
-        const map = new Map<string, OperatorPrecedence>();
+        const tokens = this.lexer.definition;
+        // Keyed by token type rather than keyword text, so that the lookup is independent of the matched spelling
+        const map = new Map<number, OperatorPrecedence>();
         for (let i = 0; i < rule.operators.precedences.length; i++) {
             const precedence = rule.operators.precedences[i];
             for (const keyword of precedence.operators) {
-                map.set(keyword.value, {
+                map.set(tokens[keyword.value].tokenTypeIdx!, {
                     precedence: i,
                     rightAssoc: precedence.associativity === 'right'
                 });
@@ -482,6 +486,11 @@ export class LangiumParser extends AbstractLangiumParser {
             const current = this.current;
             if (assignment) {
                 const convertedValue = isKeyword(feature) ? token.image : this.converter.convert(token.image, leafNode ?? this.cstNodeStandIn(feature));
+                if (current.$infixName !== undefined) {
+                    // Store the operator tokens, this ensures that we are operating independently of the token value.
+                    // Required for case insensitive grammars.
+                    (current.operatorTokens ??= []).push(tokenType.tokenTypeIdx);
+                }
                 this.assign(assignment.operator, assignment.feature, convertedValue, leafNode, crossRef);
             } else if (isDataTypeNode(current)) {
                 let text = token.image;
@@ -671,14 +680,15 @@ export class LangiumParser extends AbstractLangiumParser {
         return obj;
     }
 
-    private constructInfix(obj: InfixElement, precedence: Map<string, OperatorPrecedence>): any {
+    private constructInfix(obj: InfixElement, precedence: Map<number, OperatorPrecedence>): any {
         const parts = obj.parts;
         if (!Array.isArray(parts) || parts.length === 0) {
             // Likely the result of a syntax error, simply return undefined
             return undefined;
         }
         const operators = obj.operators;
-        if (!Array.isArray(operators) || parts.length < 2) {
+        const operatorTokens = obj.operatorTokens;
+        if (!Array.isArray(operators) || !operatorTokens || parts.length < 2) {
             // Captured just a single, non-binary expression
             // Simply return the expression as is.
             return parts[0];
@@ -688,8 +698,7 @@ export class LangiumParser extends AbstractLangiumParser {
         let lowestPrecedenceValue = -1;
 
         for (let i = 0; i < operators.length; i++) {
-            const operator = operators[i];
-            const opPrecedence = precedence.get(operator) ?? {
+            const opPrecedence = precedence.get(operatorTokens[i]) ?? {
                 precedence: Infinity,
                 rightAssoc: false
             };
@@ -724,14 +733,16 @@ export class LangiumParser extends AbstractLangiumParser {
             $type: obj.$type,
             $cstNode: obj.$cstNode,
             parts: leftParts,
-            operators: leftOperators
+            operators: leftOperators,
+            operatorTokens: operatorTokens.slice(0, lowestPrecedenceIdx)
         };
         const rightInfix: InfixElement = {
             $infixName: obj.$infixName,
             $type: obj.$type,
             $cstNode: obj.$cstNode,
             parts: rightParts,
-            operators: rightOperators
+            operators: rightOperators,
+            operatorTokens: operatorTokens.slice(lowestPrecedenceIdx + 1)
         };
 
         // Recursively build the left and right subtrees
