@@ -268,6 +268,8 @@ export class LangiumParser extends AbstractLangiumParser {
     private readonly nodeBuilder = new CstNodeBuilder();
     private lexerResult?: LexerResult;
     private stack: any[] = [];
+    /** The AST node that {@link construct} returned last and that has not received its default values yet, see {@link assignDefaults}. */
+    private constructedNode: unknown;
     private assignmentMap = new Map<AbstractElement, AssignmentElement | undefined>();
     private operatorPrecedence = new Map<string, Map<number, OperatorPrecedence>>();
 
@@ -412,8 +414,23 @@ export class LangiumParser extends AbstractLangiumParser {
         } else if (this.stack.length > 0) {
             throw new Error('Parser stack is not empty after parsing');
         }
+        this.assignDefaults(result);
         this.linkCstNode(result);
         return result;
+    }
+
+    /**
+     * Assigns the default values to the given AST node, if it is the node that {@link construct} returned last.
+     * `construct` doesn't do this itself: an unassigned rule call merges the node into the node of the calling rule,
+     * and there the values assigned before the rule call must be kept instead of the default values.
+     * So this method is called once the node is final: for the parse result root in `doParse`, for all other
+     * nodes in `assign`. A merged node is constructed again by the calling rule.
+     */
+    private assignDefaults(item: unknown): void {
+        if (item !== undefined && item === this.constructedNode) {
+            this.constructedNode = undefined;
+            assignMandatoryProperties(this.astReflection, item as AstNode);
+        }
     }
 
     /**
@@ -675,7 +692,7 @@ export class LangiumParser extends AbstractLangiumParser {
             const cstNode = this.buildCst ? obj.$cstNode : this.cstNodeStandIn(this.ruleCallStack[this.ruleCallStack.length - 1]);
             return this.converter.convert(obj.value, cstNode);
         } else {
-            assignMandatoryProperties(this.astReflection, obj);
+            this.constructedNode = obj;
         }
         return obj;
     }
@@ -780,7 +797,8 @@ export class LangiumParser extends AbstractLangiumParser {
         } else {
             item = value;
         }
-        // The assigned node is fully constructed at this point, so we can link its CST node
+        // The assigned node is fully constructed at this point, so we can assign its default values and link its CST node
+        this.assignDefaults(item);
         this.linkCstNode(item);
         switch (operator) {
             case '=': {
