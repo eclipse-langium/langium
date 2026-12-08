@@ -1,5 +1,11 @@
 # Change Log of `langium-vscode`
 
+## v4.5.0 (Dec. 2026)
+
+* Update the internal `langium` version to 4.5.0.
+* Hovering a parser rule in a grammar now shows its railroad diagram below the doc comment ([#2235](https://github.com/eclipse-langium/langium/pull/2235)).
+* Update `vscode-languageclient` to 12.0 and `vscode-languageserver` to 11.0, and declare `vscode-languageclient` as a direct dependency ([#2250](https://github.com/eclipse-langium/langium/pull/2250), [#2291](https://github.com/eclipse-langium/langium/pull/2291)).
+
 ## v4.4.1 (Nov. 2026)
 
 * Update the internal `langium` version to 4.4.1.

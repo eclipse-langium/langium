@@ -1,5 +1,15 @@
 # Change Log of `langium-cli`
 
+## v4.5.0 (Dec. 2026)
+
+* Update the internal `langium` version to 4.5.0.
+* Add the `serializeGrammarComments` option to `langium-config.json` to control which doc comments are serialized into the generated grammar (`'keywords'`, `'all'` or `'none'`) ([#2260](https://github.com/eclipse-langium/langium/pull/2260)).
+* Fix duplicate infix rule declarations in the BNF output ([#2297](https://github.com/eclipse-langium/langium/pull/2297)).
+
+### Breaking Changes
+
+* The new default of `serializeGrammarComments` is `'keywords'`, so generated grammars keep only the doc comments of keywords. Languages that read the comments of other grammar elements at runtime need to set `serializeGrammarComments: 'all'` ([#2260](https://github.com/eclipse-langium/langium/pull/2260)).
+
 ## v4.4.1 (Nov. 2026)
 
 * Keywords containing quotes or backslashes are now correctly escaped in the generated AST ([#2243](https://github.com/eclipse-langium/langium/pull/2243)).
