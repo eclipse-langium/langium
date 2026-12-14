@@ -8,7 +8,7 @@ import type { Connection } from 'vscode-languageserver';
 import type { DeepPartial, LangiumCoreServices, LangiumSharedCoreServices } from '../services.js';
 import type { TextDocument } from '../workspace/documents.js';
 import type { CallHierarchyProvider } from './call-hierarchy-provider.js';
-import type { CodeActionProvider } from './code-action.js';
+import type { CodeActionProvider, ResolvingCodeActionProvider } from './code-action.js';
 import type { CodeLensProvider, ResolvingCodeLensProvider } from './code-lens-provider.js';
 import type { CompletionProvider } from './completion/completion-provider.js';
 import type { DeclarationProvider } from './declaration-provider.js';
@@ -81,6 +81,8 @@ export type LangiumLSPServices = {
  */
 export type LangiumSharedLSPServices = {
     readonly lsp: {
+        /** Takes precedence over language-specific code action providers. */
+        readonly CodeActionProvider?: ResolvingCodeActionProvider
         /** Takes precedence over language-specific code lens providers. */
         readonly CodeLensProvider?: ResolvingCodeLensProvider
         readonly Connection?: Connection
