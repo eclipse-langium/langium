@@ -5,7 +5,7 @@
  ******************************************************************************/
 
 import { EmptyFileSystem } from 'langium';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { IssueCodes } from '../../../src/grammar/index.js';
 import { createLangiumGrammarServices } from '../../../src/grammar/langium-grammar-module.js';
 import { testCodeAction } from '../../../src/test/langium-test.js';
@@ -68,6 +68,16 @@ function grammarRuleVsType(body: string): string {
         terminal ID: /[_a-zA-Z][\\w_]*/;
     `;
 }
+
+test('testCodeAction prefers the shared provider even when it returns no actions', async () => {
+    const getCodeActions = vi.fn(() => undefined);
+    const { grammar } = createLangiumGrammarServices(EmptyFileSystem, {
+        lsp: { CodeActionProvider: () => ({ getCodeActions }) }
+    });
+    const result = await testCodeAction(grammar)(beforeTwoAlternatives, IssueCodes.ParserRuleToTypeDecl, undefined);
+    expect(getCodeActions).toHaveBeenCalledOnce();
+    await result.dispose();
+});
 
 describe('Langium grammar actions for validations: Parser rules used only as type in cross-references are not marked as unused, but with a hint suggesting a type declaration', () => {
     // these test cases target https://github.com/eclipse-langium/langium/issues/1309
