@@ -736,8 +736,10 @@ export class LangiumGrammarValidator {
             return;
         }
 
-        // Rules that are currently being expanded. Used to break cycles caused by (left-)recursive rules.
-        const visiting = new Set<ast.AbstractRule>([parserRule]);
+        // Rules that are known to potentially consume no input.
+        const emptyRules = new Set<ast.AbstractRule>();
+        // Rules that have been expanded in the current pass. Every rule is expanded at most once per pass.
+        const visited = new Set<ast.AbstractRule>();
         const consumesAnything = (element: ast.AbstractElement): boolean => {
             // First, check cardinality of the element.
             if (element.cardinality === '?' || element.cardinality === '*') {
@@ -768,23 +770,35 @@ export class LangiumGrammarValidator {
                 }
                 const rule = element.rule.ref;
                 if (rule?.definition) {
-                    if (visiting.has(rule)) {
-                        // Recursive call: the recursion itself cannot produce an empty derivation.
-                        // Whether the rule may be empty is decided by its non-recursive paths.
+                    if (emptyRules.has(rule)) {
+                        return false;
+                    }
+                    // Assume that already visited rules consume something, unless proven otherwise.
+                    if (visited.has(rule)) {
                         return true;
                     }
-                    visiting.add(rule);
-                    try {
-                        return consumesAnything(rule.definition);
-                    } finally {
-                        visiting.delete(rule);
+                    visited.add(rule);
+                    if (consumesAnything(rule.definition)) {
+                        return true;
                     }
+                    emptyRules.add(rule);
+                    return false;
                 }
             }
             // Else, assert that we consume something.
             return true;
         };
-        if (!consumesAnything(parserRule.definition)) {
+        // In recursive rules, the assumption above can be invalidated by a rule that is found to be empty later on.
+        // Repeat until no further empty rules are found.
+        let consumes: boolean;
+        let emptyCount: number;
+        do {
+            emptyCount = emptyRules.size;
+            visited.clear();
+            visited.add(parserRule);
+            consumes = consumesAnything(parserRule.definition);
+        } while (consumes && emptyRules.size > emptyCount);
+        if (!consumes) {
             accept('warning', 'This parser rule potentially consumes no input.', { node: parserRule, property: 'name', code: IssueCodes.ParsingRuleEmpty });
         }
     }
