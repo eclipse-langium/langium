@@ -736,6 +736,8 @@ export class LangiumGrammarValidator {
             return;
         }
 
+        // Rules that are currently being expanded. Used to break cycles caused by (left-)recursive rules.
+        const visiting = new Set<ast.AbstractRule>([parserRule]);
         const consumesAnything = (element: ast.AbstractElement): boolean => {
             // First, check cardinality of the element.
             if (element.cardinality === '?' || element.cardinality === '*') {
@@ -763,8 +765,20 @@ export class LangiumGrammarValidator {
                 if (ast.isInfixRule(element.rule.ref)) {
                     // Infix rules always at least consume their operators
                     return true;
-                } else if (element.rule.ref?.definition) {
-                    return consumesAnything(element.rule.ref.definition);
+                }
+                const rule = element.rule.ref;
+                if (rule?.definition) {
+                    if (visiting.has(rule)) {
+                        // Recursive call: the recursion itself cannot produce an empty derivation.
+                        // Whether the rule may be empty is decided by its non-recursive paths.
+                        return true;
+                    }
+                    visiting.add(rule);
+                    try {
+                        return consumesAnything(rule.definition);
+                    } finally {
+                        visiting.delete(rule);
+                    }
                 }
             }
             // Else, assert that we consume something.

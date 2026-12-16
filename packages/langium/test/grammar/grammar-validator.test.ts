@@ -1863,6 +1863,21 @@ describe('Prohibit empty parser rules', async () => {
         detectEmptyRules(validationResult);
     });
 
+    test('Recursive rules do not cause infinite recursion', async () => {
+        const recursiveGrammar = `
+        Expr: Expr '+' value=ID;
+        A: B 'a';
+        B: A 'b';
+        C: D;
+        D: C | ('d')?;
+        E: E | 'e';
+
+        terminal ID: /[a-zA-Z]+/;
+        `;
+        const validationResult = await validate(recursiveGrammar);
+        detectEmptyRules(validationResult, 'C', 'D');
+    });
+
     test('Optional cardinality', async () => {
         const grammarWithOptionals = `
         B: (x=ID);
