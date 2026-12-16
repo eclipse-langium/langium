@@ -38,7 +38,6 @@
     "@vitest/ui": "~5.1.1",
     "@vscode/vsce": "~4.1.1",
     "concurrently": "~10.0.7",
-    "editorconfig": "~3.0.2",
     "esbuild": "0.28.2",
     "eslint": "~10.15.0",
     "eslint-plugin-unused-imports": "~4.4.1",
