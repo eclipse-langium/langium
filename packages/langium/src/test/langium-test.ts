@@ -795,7 +795,7 @@ export function testCodeAction<T extends AstNode = AstNode>(services: LangiumSer
 
         // check, that the code actions are generated for the selected validation:
         // prepare the action provider
-        const actionProvider = expectTruthy(services.lsp.CodeActionProvider);
+        const actionProvider = expectTruthy(services.shared.lsp.CodeActionProvider ?? services.lsp.CodeActionProvider);
         // request the actions for this diagnostic
         const currentActions = await actionProvider!.getCodeActions(document, {
             ...textDocumentParams(document),
