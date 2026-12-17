@@ -815,4 +815,28 @@ describe('Completion for optional elements', async () => {
             expectedItems: ['you']
         });
     });
+
+    test('Should enter optional content which is only viable in the context of the calling rule', async () => {
+        // Within `a< >`, a dot can only be part of the optional prefix
+        // Within `b< >`, it can also follow the path, so both call sites of `Path` compete if the context is ignored
+        const grammar = `
+            grammar Test
+
+            entry Ref: 'a<' path=Path '>' | 'b<' path=Path '.' member=ID '>';
+
+            Path: (prefix=Prefix 'of')? name=ID;
+            Prefix: segments+=ID ('.' segments+=ID)*;
+
+            terminal ID: /[a-z]+/;
+
+            hidden terminal WS: /\\s+/;
+        `;
+        const services = await createServicesForGrammar({ grammar });
+        const completion = expectCompletion(services);
+        await completion({
+            text: 'a< x.y <|>',
+            index: 0,
+            expectedItems: ['of']
+        });
+    });
 });
