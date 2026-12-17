@@ -310,7 +310,7 @@ const PACKAGE_JSON_EXPECTATION: Record<string, any> = {
         'langium:watch': 'npm run --workspace packages/language langium:watch'
     },
     'devDependencies': {
-        '@types/node': '~22.20.6',
+        '@types/node': '~22.20.8',
         'shx':  '~0.4.0',
         'typescript': '~5.9.3'
     },
@@ -393,7 +393,7 @@ const PACKAGE_JSON_EXPECTATION_EXTENSION: Record<string, any> = {
     },
     devDependencies: {
         '@types/vscode': '~1.120.0',
-        'concurrently': '~10.0.7',
+        'concurrently': '~10.1.0',
         'esbuild': '0.28.2'
     }
 };

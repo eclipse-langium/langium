@@ -114,7 +114,7 @@
     "langium-railroad": "4.5.0",
     "vscode-languageclient": "~12.0.0",
     "vscode-languageserver": "~11.0.2",
-    "ignore": "~7.0.16"
+    "ignore": "~7.0.18"
   },
   "repository": {
     "type": "git",
