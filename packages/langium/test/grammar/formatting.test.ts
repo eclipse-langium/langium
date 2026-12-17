@@ -48,14 +48,16 @@ terminal ID: /[_a-zA-Z][\\w_]*/;`
         });
     });
 
-    test('Should allow formatting range before a parser/lexer error', async () => {
-        await formatting({
-            before: `grammar Code
+    const missingSemicolon = `grammar Code
 P1: 'p1' a=ID;
 P2: 'p2' b=ID
 hidden terminal WS: /\\s+/;
 terminal ID: /[_a-zA-Z][\\w_]*/;
-P3: 'p3' c=ID;`,
+P3: 'p3' c=ID;`;
+
+    test('Should allow formatting a range before a parser error', async () => {
+        await formatting({
+            before: missingSemicolon,
             after: `grammar Code
 P1:
     'p1' a=ID;
@@ -63,52 +65,35 @@ P2: 'p2' b=ID
 hidden terminal WS: /\\s+/;
 terminal ID: /[_a-zA-Z][\\w_]*/;
 P3: 'p3' c=ID;`,
-
-            range: {
-                start: { line: 0, character: 0},
-                end: { line: 1, character: 14}
-            }
+            range: { start: { line: 0, character: 0 }, end: { line: 1, character: 14 } }
         });
     });
 
-    test('Disallow formatting range on or after a parser/lexer error', async () => {
-        const before = `grammar Code
-P1: 'p1' a=ID;
-P2: 'p2' b=ID
-hidden terminal WS: /\\s+/;
-terminal ID: /[_a-zA-Z][\\w_]*/;
-P3: 'p3' c=ID;`;
-
-        // expect that formatting doesn't occur after the error line
+    test.each([
+        { startLine: 0, endLine: 3, character: 0 },
+        { startLine: 0, endLine: 3, character: 26 },
+        { startLine: 0, endLine: 4, character: 0 },
+        { startLine: 5, endLine: 5, character: 14 }
+    ])('Should skip ranges ending on or after the first parser error line ($endLine, $character)', async ({ startLine, endLine, character }) => {
         await formatting({
-            before,
-            after: `grammar Code
-P1: 'p1' a=ID;
-P2: 'p2' b=ID
-hidden terminal WS: /\\s+/;
-terminal ID: /[_a-zA-Z][\\w_]*/;
-P3: 'p3' c=ID;`,
-
-            range: {
-                start: { line: 5, character: 0},
-                end: { line: 6, character: 0}
-            }
+            before: missingSemicolon,
+            after: missingSemicolon,
+            range: { start: { line: startLine, character: 0 }, end: { line: endLine, character } }
         });
+    });
 
-        // expect that formatting doesn't occur on the error line
+    test('Should allow formatting up to the line before a lexer error', async () => {
+        const before = "grammar T\nA:val='a';\n§";
+        const start = { line: 0, character: 0 };
         await formatting({
             before,
-            after: `grammar Code
-P1: 'p1' a=ID;
-P2: 'p2' b=ID
-hidden terminal WS: /\\s+/;
-terminal ID: /[_a-zA-Z][\\w_]*/;
-P3: 'p3' c=ID;`,
-
-            range: {
-                start: { line: 0, character: 0},
-                end: { line: 4, character: 0}
-            }
+            after: "grammar T\nA:\n    val='a';\n§",
+            range: { start, end: { line: 1, character: 10 } }
+        });
+        await formatting({
+            before,
+            after: before,
+            range: { start, end: { line: 2, character: 1 } }
         });
     });
 
