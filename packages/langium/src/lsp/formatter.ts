@@ -91,8 +91,8 @@ export abstract class AbstractFormatter implements Formatter {
                 ...pr.lexerErrors.map(e => e.line ?? Number.MAX_VALUE),
                 ...pr.parserErrors.map(e => e.token.startLine ?? Number.MAX_VALUE)
             );
-            // if the earliest error line occurs before or at the end line of the range, then don't format
-            return earliestErrLine > range.end.line;
+            // Chevrotain reports one-based lines, while LSP ranges use zero-based lines.
+            return earliestErrLine > range.end.line + 1;
         } else {
             // no errors, ok to format
             return true;
