@@ -68,6 +68,26 @@ function grammarRuleVsType(body: string): string {
         terminal ID: /[_a-zA-Z][\\w_]*/;
     `;
 }
+describe('Langium grammar actions for capitalizing rule names', () => {
+    test('updates references when capitalizing a parser rule', async () => {
+        const before = `
+            grammar Test
+            entry Model: items+=person*;
+            person: 'person' name=ID;
+            terminal ID: /[_a-zA-Z][\w_]*/;
+            hidden terminal WS: /\s+/;
+        `;
+        const after = `
+            grammar Test
+            entry Model: items+=Person*;
+            Person: 'person' name=ID;
+            terminal ID: /[_a-zA-Z][\w_]*/;
+            hidden terminal WS: /\s+/;
+        `;
+
+        await testCodeActions(before, IssueCodes.RuleNameUppercase, after);
+    });
+});
 
 describe('Langium grammar actions for validations: Parser rules used only as type in cross-references are not marked as unused, but with a hint suggesting a type declaration', () => {
     // these test cases target https://github.com/eclipse-langium/langium/issues/1309

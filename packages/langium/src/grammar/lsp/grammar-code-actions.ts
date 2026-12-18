@@ -12,6 +12,7 @@ import * as ast from '../../languages/generated/ast.js';
 import type { CodeActionProvider } from '../../lsp/code-action.js';
 import type { LangiumServices } from '../../lsp/lsp-services.js';
 import type { AstReflection, Reference, ReferenceInfo } from '../../syntax-tree.js';
+import type { References } from '../../references/references.js';
 import { getContainerOfType } from '../../utils/ast-utils.js';
 import { findLeafNodeAtOffset } from '../../utils/cst-utils.js';
 import type { MaybePromise } from '../../utils/promise-utils.js';
@@ -21,7 +22,7 @@ import { UriUtils } from '../../utils/uri-utils.js';
 import type { LinkingErrorData } from '../../validation/document-validator.js';
 import { DocumentValidator } from '../../validation/document-validator.js';
 import type { DiagnosticData } from '../../validation/validation-registry.js';
-import type { LangiumDocument } from '../../workspace/documents.js';
+import type { LangiumDocument, LangiumDocuments } from '../../workspace/documents.js';
 import type { IndexManager } from '../../workspace/index-manager.js';
 import { IssueCodes } from '../validation/validator.js';
 
@@ -29,10 +30,14 @@ export class LangiumGrammarCodeActionProvider implements CodeActionProvider {
 
     protected readonly reflection: AstReflection;
     protected readonly indexManager: IndexManager;
+    protected readonly references: References;
+    protected readonly documents: LangiumDocuments;
 
     constructor(services: LangiumServices) {
         this.reflection = services.shared.AstReflection;
         this.indexManager = services.shared.workspace.IndexManager;
+        this.references = services.references.References;
+        this.documents = services.shared.workspace.LangiumDocuments;
     }
 
     getCodeActions(document: LangiumDocument<ast.Grammar>, params: CodeActionParams): MaybePromise<Array<Command | CodeAction>> {
@@ -298,18 +303,48 @@ export class LangiumGrammarCodeActionProvider implements CodeActionProvider {
                 character: diagnostic.range.start.character + 1
             }
         };
+        const changes: Record<string, Array<{ range: typeof range, newText: string }>> = {};
+        const rootNode = document.parseResult.value.$cstNode;
+        if (rootNode && (diagnostic.data as DiagnosticData)?.code === IssueCodes.RuleNameUppercase) {
+            const offset = document.textDocument.offsetAt(diagnostic.range.start);
+            const leafNode = findLeafNodeAtOffset(rootNode, offset);
+            const targetNodes = leafNode ? this.references.findDeclarations(leafNode) : [];
+            if (targetNodes.length > 0) {
+                const references = this.references.findReferences(targetNodes[0], {
+                    includeDeclaration: true
+                });
+                for (const ref of references) {
+                    const refDocument = this.documents.getDocument(ref.sourceUri);
+                    if (!refDocument) {
+                        continue;
+                    }
+                    const text = refDocument.textDocument.getText(ref.segment.range);
+                    const uri = ref.sourceUri.toString();
+                    const change = {
+                        range: ref.segment.range,
+                        newText: text.charAt(0).toUpperCase() + text.slice(1)
+                    };
+                    if (changes[uri]) {
+                        changes[uri].push(change);
+                    } else {
+                        changes[uri] = [change];
+                    }
+                }
+            }
+        }
+        if (Object.keys(changes).length === 0) {
+            changes[document.textDocument.uri] = [{
+                range,
+                newText: document.textDocument.getText(range).toUpperCase()
+            }];
+        }
         return {
             title: 'First letter to upper case',
             kind: CodeActionKind.QuickFix,
             diagnostics: [diagnostic],
             isPreferred: true,
             edit: {
-                changes: {
-                    [document.textDocument.uri]: [{
-                        range,
-                        newText: document.textDocument.getText(range).toUpperCase()
-                    }]
-                }
+                changes
             }
         };
     }
