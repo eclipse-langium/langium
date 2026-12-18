@@ -13,6 +13,7 @@ import * as ast from '../../languages/generated/ast.js';
 import { MultiMap } from '../../utils/collections.js';
 import { extractAssignments } from '../internal-grammar-util.js';
 import { getExplicitRuleType } from '../../utils/grammar-utils.js';
+import { findReferenceTypes } from '../type-system/types-util.js';
 import { flattenPropertyUnion, InterfaceType, isArrayType, isInterfaceType, isMandatoryPropertyType, isPrimitiveType, isPropertyUnion, isReferenceType, isStringType, isTypeAssignable, isUnionType, isValueType, propertyTypeToString } from '../type-system/type-collector/types.js';
 import { getTypeOption, isDeclared, isInferred, isInferredAndDeclared } from '../workspace/documents.js';
 import { getDocument } from '../../utils/ast-utils.js';
@@ -90,6 +91,10 @@ export class LangiumGrammarTypesValidator {
         const validationResources = (grammar.$document as LangiumGrammarDocument)?.validationResources;
         if (validationResources) {
             for (const typeInfo of validationResources.typeToValidationInfo.values()) {
+                const type = getTypeOption(typeInfo);
+                if (isInterfaceType(type)) {
+                    validateReferenceTargets(type, accept);
+                }
                 if (isInferred(typeInfo) && typeInfo.inferred instanceof InterfaceType) {
                     validateInferredInterface(typeInfo.inferred as InterfaceType, accept);
                 }
@@ -269,6 +274,15 @@ function isCyclicType(type: ast.TypeDefinition | ast.AbstractType, visited: Set<
         return type.types.some(t => isCyclicType(t, new Set(visited)));
     }
     return false;
+}
+
+function validateReferenceTargets(type: InterfaceType, accept: ValidationAcceptor): void {
+    for (const prop of type.properties) {
+        const node = prop.astNodes.values().next().value;
+        if (node && new Set(findReferenceTypes(prop.type)).size > 1) {
+            accept('error', `References to different types in property "${prop.name}" require a common target type.`, { node });
+        }
+    }
 }
 
 function validateInferredInterface(inferredInterface: InterfaceType, accept: ValidationAcceptor): void {

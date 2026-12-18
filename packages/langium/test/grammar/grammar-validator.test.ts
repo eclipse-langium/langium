@@ -1261,6 +1261,53 @@ describe('Property type is not a mix of cross-ref and non-cross-ref types.', () 
         expectNoIssues(validation);
     });
 
+    test('Cross-reference alternatives can use different terminals for the same target', async () => {
+        const validation = await validate(`
+            type Target = A | B;
+            A: name=ID;
+            B: name=QUALIFIED;
+            Call: target=([Target:ID] | [Target:QUALIFIED]);
+            terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+            terminal ID: /[a-z]+/;
+        `);
+        expectNoIssues(validation);
+    });
+
+    test('Inferred references to different targets need a common type', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=ID;
+            Call: target=[A:ID] | target=[B:ID];
+            terminal ID: /[a-z]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('A declared property cannot combine references to different targets', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=ID;
+            interface Call { target: @A | @B }
+            Call returns Call: target=([A:ID] | [A:NUM]);
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('A declared reference to a named union provides a common target', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=QUALIFIED;
+            type Target = A | B;
+            interface Call { target: @Target }
+            Call returns Call: target=[A:ID] | target=[B:QUALIFIED];
+            terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+            terminal ID: /[a-z]+/;
+        `);
+        expectNoIssues(validation);
+    });
+
     test('Parser rule property mixed.', async () => {
         const validation = await validate(`
         Rule:

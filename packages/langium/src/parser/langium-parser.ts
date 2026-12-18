@@ -764,7 +764,7 @@ export class LangiumParser extends AbstractLangiumParser {
             const assignment = getContainerOfType(feature, isAssignment);
             this.assignmentMap.set(feature, {
                 assignment: assignment,
-                crossRef: assignment && isCrossReference(assignment.terminal) ? (assignment.terminal.isMulti ? 'multi' : 'single') : undefined
+                crossRef: isCrossReference(feature) ? (feature.isMulti ? 'multi' : 'single') : undefined
             });
         }
         return this.assignmentMap.get(feature)!;
