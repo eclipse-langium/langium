@@ -1,5 +1,9 @@
 # Change Log of `langium-sprotty`
 
+## Unreleased
+
+* Update `sprotty-protocol` to 2.0 ([#2315](https://github.com/eclipse-langium/langium/pull/2315)). This is a breaking change for diagram clients: client and server must be updated to Sprotty 2.0 together, so a webview built on Sprotty 1.x needs to move to Sprotty 2.0 along with this version (for VS Code, with a `sprotty-vscode-webview` release based on Sprotty 2.0). The `needsClientLayout` option sent with `RequestModelAction` was renamed to `microLayoutOnModelUpdate`, and `needsServerLayout` was removed. A server with a layout engine now waits for the bounds measured by the client unless the client sets `microLayoutOnModelUpdate: false`. See the [Sprotty protocol change log](https://github.com/eclipse-sprotty/sprotty/blob/main/packages/sprotty-protocol/CHANGELOG.md) for details.
+
 ## v4.5.0 (Dec. 2026)
 
 * Update the internal `langium` version to 4.5.0.
