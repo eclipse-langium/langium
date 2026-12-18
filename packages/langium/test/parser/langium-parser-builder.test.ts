@@ -512,6 +512,31 @@ describe('Handle unordered group', () => {
 
 });
 
+describe('Nested unordered groups', () => {
+    let parser: LangiumParser;
+
+    beforeAll(async () => {
+        parser = await parserFromGrammar(`
+            grammar NestedGroups
+            entry Pair: ('left' left=Item) & ('right' right=Item);
+            Item: '{' (('id' id=INT) & (flag?='flag')) '}';
+            terminal INT returns number: /[0-9]+/;
+            hidden terminal WS: /\\s+/;
+        `);
+    });
+
+    test('Should allow the same field in both items', () => {
+        const pair = parseAndCheck('left {id 1} right {id 2}', parser);
+        expect(pair).toMatchObject({ left: { id: 1 }, right: { id: 2 } });
+    });
+
+    test('Should reject duplicate items after returning from a nested group', () => {
+        const result = parser.parse('left {id 1} right {flag} left {id 3}');
+        expect(result.parserErrors).toHaveLength(1);
+        expect(result.value).toMatchObject({ left: { id: 1 } });
+    });
+});
+
 function parseAndCheck(model: string, parser: LangiumParser): AstNode {
     const result = parser!.parse<AstNode>(model);
     expect(result.lexerErrors.length).toBe(0);

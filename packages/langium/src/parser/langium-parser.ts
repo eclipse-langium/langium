@@ -202,7 +202,9 @@ export abstract class AbstractLangiumParser implements BaseParser {
     }
 
     getRuleStack(): number[] {
-        return (this.wrapper as any).RULE_STACK;
+        // Chevrotain reuses the stack array and only decrements its index when a rule returns.
+        const { RULE_STACK, RULE_STACK_IDX } = this.wrapper as any;
+        return RULE_STACK.slice(0, RULE_STACK_IDX + 1);
     }
 
     finalize(): void {
