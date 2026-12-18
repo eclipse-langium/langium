@@ -66,6 +66,20 @@ describe('Partial parsing', () => {
 
 });
 
+test('Cross-reference alternatives build references for both terminals', async () => {
+    const services = await createServicesForGrammar({ grammar: `
+        grammar Test
+        entry Model: refs+=([Item:ID] | [Item:QUALIFIED])+;
+        Item: name=ID;
+        terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+        terminal ID: /[a-z]+/;
+        hidden terminal WS: /\\s+/;
+    ` });
+    const result = services.parser.LangiumParser.parse('foo foo.bar');
+    expect(result.parserErrors).toHaveLength(0);
+    expect(result.value).toMatchObject({ refs: [{ $refText: 'foo' }, { $refText: 'foo.bar' }] });
+});
+
 describe('hidden node parsing', () => {
 
     test('finishes in expected time', async () => {
