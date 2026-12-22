@@ -11,10 +11,11 @@ import type { CodeAction, Command, Position } from 'vscode-languageserver-types'
 import * as ast from '../../languages/generated/ast.js';
 import type { CodeActionProvider } from '../../lsp/code-action.js';
 import type { LangiumServices } from '../../lsp/lsp-services.js';
+import type { RenameProvider } from '../../lsp/rename-provider.js';
 import type { AstReflection, Reference, ReferenceInfo } from '../../syntax-tree.js';
 import { getContainerOfType } from '../../utils/ast-utils.js';
+import type { CancellationToken } from '../../utils/cancellation.js';
 import { findLeafNodeAtOffset } from '../../utils/cst-utils.js';
-import type { MaybePromise } from '../../utils/promise-utils.js';
 import { escapeRegExp } from '../../utils/regexp-utils.js';
 import type { URI } from '../../utils/uri-utils.js';
 import { UriUtils } from '../../utils/uri-utils.js';
@@ -29,26 +30,28 @@ export class LangiumGrammarCodeActionProvider implements CodeActionProvider {
 
     protected readonly reflection: AstReflection;
     protected readonly indexManager: IndexManager;
+    protected readonly renameProvider: RenameProvider | undefined;
 
     constructor(services: LangiumServices) {
         this.reflection = services.shared.AstReflection;
         this.indexManager = services.shared.workspace.IndexManager;
+        this.renameProvider = services.lsp.RenameProvider;
     }
 
-    getCodeActions(document: LangiumDocument<ast.Grammar>, params: CodeActionParams): MaybePromise<Array<Command | CodeAction>> {
+    async getCodeActions(document: LangiumDocument<ast.Grammar>, params: CodeActionParams, cancelToken?: CancellationToken): Promise<Array<Command | CodeAction>> {
         const result: CodeAction[] = [];
         const acceptor = (ca: CodeAction | undefined) => ca && result.push(ca);
         for (const diagnostic of params.context.diagnostics) {
-            this.createCodeActions(diagnostic, document, acceptor);
+            await this.createCodeActions(diagnostic, document, acceptor, cancelToken);
         }
         return result;
     }
 
-    private createCodeActions(diagnostic: Diagnostic, document: LangiumDocument<ast.Grammar>, accept: (ca: CodeAction | undefined) => void): void {
+    private async createCodeActions(diagnostic: Diagnostic, document: LangiumDocument<ast.Grammar>, accept: (ca: CodeAction | undefined) => void, cancelToken?: CancellationToken): Promise<void> {
         switch ((diagnostic.data as DiagnosticData)?.code) {
             case IssueCodes.GrammarNameUppercase:
             case IssueCodes.RuleNameUppercase:
-                accept(this.makeUpperCase(diagnostic, document));
+                accept(await this.makeUpperCase(diagnostic, document, cancelToken));
                 break;
             case IssueCodes.UseRegexTokens:
                 accept(this.fixRegexTokens(diagnostic, document));
@@ -290,28 +293,24 @@ export class LangiumGrammarCodeActionProvider implements CodeActionProvider {
         };
     }
 
-    private makeUpperCase(diagnostic: Diagnostic, document: LangiumDocument<ast.Grammar>): CodeAction {
-        const range = {
-            start: diagnostic.range.start,
-            end: {
-                line: diagnostic.range.start.line,
-                character: diagnostic.range.start.character + 1
-            }
-        };
-        return {
-            title: 'First letter to upper case',
-            kind: CodeActionKind.QuickFix,
-            diagnostics: [diagnostic],
-            isPreferred: true,
-            edit: {
-                changes: {
-                    [document.textDocument.uri]: [{
-                        range,
-                        newText: document.textDocument.getText(range).toUpperCase()
-                    }]
-                }
-            }
-        };
+    private async makeUpperCase(diagnostic: Diagnostic, document: LangiumDocument<ast.Grammar>, cancelToken?: CancellationToken): Promise<CodeAction | undefined> {
+        const name = document.textDocument.getText(diagnostic.range);
+        const edit = await this.renameProvider?.rename(document, {
+            textDocument: { uri: document.textDocument.uri },
+            // Use the end of the name, since an escaped name starts with '^', which is not a name character
+            position: diagnostic.range.end,
+            newName: name.replace(/^\^?./, start => start.toUpperCase())
+        }, cancelToken);
+        if (edit) {
+            return {
+                title: 'First letter to upper case',
+                kind: CodeActionKind.QuickFix,
+                diagnostics: [diagnostic],
+                isPreferred: true,
+                edit
+            };
+        }
+        return undefined;
     }
 
     private addEntryKeyword(diagnostic: Diagnostic, document: LangiumDocument<ast.Grammar>): CodeAction | undefined {
