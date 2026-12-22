@@ -1235,19 +1235,21 @@ export class LangiumGrammarValidator {
     }
 
     checkAssignmentTypes(assignment: ast.Assignment, accept: ValidationAcceptor): void {
-        if (!ast.isAlternatives(assignment.terminal)) {
+        if (!assignment.terminal) {
             return;
         }
-        const targets = new Set<string | undefined>();
-        const collectTargets = (element: ast.AbstractElement): void => {
-            if (ast.isAlternatives(element)) {
-                element.elements.forEach(collectTargets);
-            } else {
-                targets.add(ast.isCrossReference(element) ? getTypeNameWithoutError(element.type?.ref) : undefined);
-            }
-        };
-        collectTargets(assignment.terminal);
-        if (targets.size > 1) {
+        let firstType: 'ref' | 'other';
+        const foundMixed = streamAllContents(assignment.terminal)
+            .filter(node => ast.isAlternatives(node.$container) && !ast.isAlternatives(node))
+            .map(node => ast.isCrossReference(node) ? 'ref' : 'other')
+            .find(type => {
+                if (!firstType) {
+                    firstType = type;
+                    return false;
+                }
+                return type !== firstType;
+            });
+        if (foundMixed) {
             accept(
                 'error',
                 this.createMixedTypeError(assignment.feature),
