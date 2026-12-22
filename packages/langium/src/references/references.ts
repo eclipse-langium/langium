@@ -118,12 +118,12 @@ export class DefaultReferences implements References {
             // we need to find a reference that points to the node.
             // It will also point to the logical siblings of the node.
             const references = this.index.findAllReferences(node, this.nodeLocator.getAstNodePath(node));
-            // We can simply use the first reference to find all logical siblings.
-            // Looking through all references is not necessary and very inefficient.
-            const headNode = this.getNodeFromReferenceDescription(references.head());
-            if (headNode) {
+            // Single-target references don't know about the siblings, so we need to skip them.
+            // The first multi-reference is sufficient, looking through the remaining references would be inefficient.
+            const sourceNodes = references.map(ref => this.getNodeFromReferenceDescription(ref)).nonNullable();
+            for (const sourceNode of sourceNodes) {
                 // We need to iterate over all references to find the one that points to the node.
-                for (const ref of streamReferences(headNode)) {
+                for (const ref of streamReferences(sourceNode)) {
                     if (isMultiReference(ref.reference) && ref.reference.items.some(item => item.ref === node)) {
                         // Once we found the reference, simply return all items of the multi-reference.
                         return ref.reference.items.map(item => item.ref);

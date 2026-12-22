@@ -8,15 +8,16 @@ import { describe, test, expect, afterEach } from 'vitest';
 import { createServicesForGrammar } from 'langium/grammar';
 import { clearDocuments, parseHelper } from 'langium/test';
 import { expandToString } from 'langium/generate';
-import { AstUtils, type MultiReference, URI } from 'langium';
+import { AstUtils, type MultiReference, TextDocument, URI } from 'langium';
 
 const languageService = await createServicesForGrammar({
     grammar: `
         grammar test
-        entry Model: (persons+=Person | greetings+=Greeting | groups+=Group)*;
+        entry Model: (persons+=Person | greetings+=Greeting | groups+=Group | uses+=Use)*;
         Person: 'person' name=ID;
         Greeting: 'hello' person=[+Person:ID];
         Group: 'group' persons+=[+Person:ID];
+        Use: 'use' person=[Person:ID];
         terminal ID: /[\\w]+/;
         hidden terminal WS :/\\s+/;
     `
@@ -150,6 +151,24 @@ describe('Multi Reference', () => {
         expect(locations()).to.have.deep.members([declaration, usage, otherDeclaration]);
         expect(locations(local.uri)).to.have.deep.members([declaration, usage]);
         expect(locations(URI.parse(other.uri.toString()))).to.have.deep.members([otherDeclaration]);
+    });
+
+    test.each([
+        ['before', ['use', 'hello']],
+        ['after', ['hello', 'use']]
+    ])('Renames all declarations with a single-target reference %s the multi-reference', async (_, keywords) => {
+        const lines = ['person', 'person', ...keywords];
+        const document = await parse(lines.map(line => `${line} Alice`).join('\n'));
+        const uri = document.uri.toString();
+        for (const line of lines.keys()) {
+            const edit = await languageService.lsp.RenameProvider!.rename(document, {
+                textDocument: { uri },
+                position: { line, character: lines[line].length + 1 },
+                newName: 'Bob'
+            });
+            expect(TextDocument.applyEdits(document.textDocument, edit!.changes![uri]))
+                .toBe(lines.map(line => `${line} Bob`).join('\n'));
+        }
     });
 
 });
