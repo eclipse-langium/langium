@@ -42,7 +42,7 @@
     },
     "devDependencies": {
         "@types/vscode": "~1.120.0",
-        "concurrently": "~10.0.7",
+        "concurrently": "~10.1.0",
         "esbuild": "0.28.2"
     },
     "vsce": {
