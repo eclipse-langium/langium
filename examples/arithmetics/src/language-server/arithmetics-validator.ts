@@ -11,7 +11,7 @@ import type { ArithmeticsServices } from './arithmetics-module.js';
 import type { ResolvedFunctionCall } from './arithmetics-util.js';
 import { applyOp, isResolvedFunctionCall } from './arithmetics-util.js';
 import type { ArithmeticsAstType, BinaryExpression, DeclaredParameter, Definition, Expression, FunctionCall, Module } from './generated/ast.js';
-import { isBinaryExpression, isDefinition, isFunctionCall, isNumberLiteral } from './generated/ast.js';
+import { isBinaryExpression, isDeclaredParameter, isDefinition, isFunctionCall, isNumberLiteral } from './generated/ast.js';
 
 export function registerValidationChecks(services: ArithmeticsServices): void {
     const registry = services.validation.ValidationRegistry;
@@ -149,6 +149,10 @@ export class ArithmeticsValidator {
     }
 
     checkMatchingParameters(functionCall: FunctionCall, accept: ValidationAcceptor): void {
+        if (isDeclaredParameter(functionCall.func.ref) && functionCall.args.length > 0) {
+            accept('error', `Parameter ${functionCall.func.ref.name} cannot be called as a function.`, { node: functionCall, property: 'func' });
+            return;
+        }
         if (!isResolvedFunctionCall(functionCall) || !functionCall.func.ref.args) {
             return;
         }
