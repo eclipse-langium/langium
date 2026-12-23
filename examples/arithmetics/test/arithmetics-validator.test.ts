@@ -199,6 +199,34 @@ describe('Arithmetics validation', () => {
         expectNoIssues(validationResult);
     });
 
+    test('Calling a parameter as a function should be detected', async () => {
+        const validationResult = await validate(`
+            module test
+            def sqrt(x): x(2);
+            sqrt(81);
+        `);
+
+        const module = validationResult.document.parseResult.value;
+        const def = module.statements[0] as Definition;
+
+        expect(validationResult.diagnostics).toHaveLength(1);
+        expectError(validationResult, 'Parameter x cannot be called as a function.', {
+            node: def.expr,
+            property: 'func'
+        });
+    });
+
+    test('Passing a parameter to another function should not cause error', async () => {
+        const validationResult = await validate(`
+            module test
+            def root(x, y): x ^ (1 / y);
+            def sqrt(x): root(x, 2);
+            sqrt(81);
+        `);
+
+        expectNoIssues(validationResult);
+    });
+
     test('Function call with no parameters should work when function expects none', async () => {
         const validationResult = await validate(`
             module test
