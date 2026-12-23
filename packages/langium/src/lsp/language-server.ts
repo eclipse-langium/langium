@@ -99,13 +99,15 @@ export class DefaultLanguageServer implements LanguageServer {
         return allServices.some(services => callback(services) !== undefined);
     }
 
-    protected buildInitializeResult(_params: InitializeParams): InitializeResult {
+    protected buildInitializeResult(params: InitializeParams): InitializeResult {
         const documentUpdateHandler = this.services.lsp.DocumentUpdateHandler;
         const fileOperationOptions = this.services.lsp.FileOperationHandler?.fileOperationOptions;
         const allServices: readonly LangiumCoreAndPartialLSPServices[] = this.services.ServiceRegistry.all;
         const hasFormattingService = this.hasService(e => e.lsp?.Formatter);
         const formattingOnTypeOptions = allServices.map(e => e.lsp?.Formatter?.formatOnTypeOptions).find(e => Boolean(e));
-        const hasCodeActionProvider = this.hasService(e => e.lsp?.CodeActionProvider);
+        const sharedCodeActionProvider = this.services.lsp?.CodeActionProvider;
+        const codeActionLiteralSupport = params.capabilities.textDocument?.codeAction?.codeActionLiteralSupport;
+        const hasCodeActionProvider = sharedCodeActionProvider !== undefined || this.hasService(e => e.lsp?.CodeActionProvider);
         const hasSemanticTokensProvider = this.hasService(e => e.lsp?.SemanticTokenProvider);
         const semanticTokensOptions = mergeSemanticTokenProviderOptions(allServices.map(e => e.lsp?.SemanticTokenProvider?.semanticTokensOptions));
         const commandNames = this.services.lsp?.ExecuteCommandHandler?.commands;
@@ -158,7 +160,9 @@ export class DefaultLanguageServer implements LanguageServer {
                 definitionProvider: hasDefinitionProvider,
                 typeDefinitionProvider: hasGoToTypeProvider,
                 documentHighlightProvider: hasDocumentHighlightProvider,
-                codeActionProvider: hasCodeActionProvider,
+                codeActionProvider: sharedCodeActionProvider?.resolveCodeAction && codeActionLiteralSupport
+                    ? { resolveProvider: true }
+                    : hasCodeActionProvider,
                 documentFormattingProvider: hasFormattingService,
                 documentRangeFormattingProvider: hasFormattingService,
                 documentOnTypeFormattingProvider: formattingOnTypeOptions,
@@ -229,6 +233,7 @@ export class DefaultLanguageServer implements LanguageServer {
 
 export interface ServiceRequirements {
     readonly CallHierarchyProvider: ServiceRequirement
+    /** Required state for code action creation; resolution awaits the same phase workspace-wide. */
     readonly CodeActionProvider: ServiceRequirement
     /** Required state for code lens creation; resolution awaits the same phase workspace-wide. */
     readonly CodeLensProvider: ServiceRequirement
@@ -414,11 +419,16 @@ export function addFindReferencesHandler(connection: Connection, services: Langi
 }
 
 export function addCodeActionHandler(connection: Connection, services: LangiumSharedServices, requiredState: ServiceRequirement = DocumentState.Validated): void {
+    const sharedProvider = services.lsp.CodeActionProvider;
     connection.onCodeAction(createRequestHandler(
-        (services, document, params, cancelToken) => services.lsp?.CodeActionProvider?.getCodeActions(document, params, cancelToken),
+        (language, document, params, cancelToken) => (sharedProvider ?? language.lsp?.CodeActionProvider)?.getCodeActions(document, params, cancelToken),
         services,
         requiredState
     ));
+    const resolveCodeAction = sharedProvider?.resolveCodeAction?.bind(sharedProvider);
+    if (resolveCodeAction) {
+        connection.onCodeActionResolve(createResolveHandler(services, requiredState, resolveCodeAction));
+    }
 }
 
 export function addDocumentSymbolHandler(connection: Connection, services: LangiumSharedServices, requiredState: ServiceRequirement = DocumentState.Parsed): void {
@@ -603,26 +613,7 @@ export function addCodeLensHandler(connection: Connection, services: LangiumShar
     ));
     const resolveCodeLens = sharedProvider?.resolveCodeLens?.bind(sharedProvider);
     if (resolveCodeLens) {
-        const documentBuilder = services.workspace.DocumentBuilder;
-        const mutex = services.workspace.WorkspaceLock;
-        const state = isDocumentState(requiredState) ? requiredState : requiredState.state;
-        connection.onCodeLensResolve(async (codeLens, token) => {
-            try {
-                if (token.isCancellationRequested) {
-                    throw OperationCancelled;
-                }
-                // Resolve requests have no document URI, so await the workspace phase.
-                await documentBuilder.waitUntil(state, token);
-                return await mutex.read(() => {
-                    if (token.isCancellationRequested) {
-                        throw OperationCancelled;
-                    }
-                    return resolveCodeLens(codeLens, token);
-                }, ReadPriority.Immediate);
-            } catch (err) {
-                return responseError(err);
-            }
-        });
+        connection.onCodeLensResolve(createResolveHandler(services, requiredState, resolveCodeLens));
     }
 }
 
@@ -835,6 +826,33 @@ export function createRequestHandler<P extends { textDocument: TextDocumentIdent
             }, readPriority(requiredState)) ?? null;
         } catch (err) {
             return responseError<E>(err);
+        }
+    };
+}
+
+function createResolveHandler<T>(
+    services: LangiumSharedServices,
+    requiredState: ServiceRequirement,
+    resolve: (item: T, token: CancellationToken) => MaybePromise<T>
+) {
+    const documentBuilder = services.workspace.DocumentBuilder;
+    const mutex = services.workspace.WorkspaceLock;
+    const state = isDocumentState(requiredState) ? requiredState : requiredState.state;
+    return async (item: T, token: CancellationToken) => {
+        try {
+            if (token.isCancellationRequested) {
+                throw OperationCancelled;
+            }
+            // Resolve requests have no document URI, so await the workspace phase.
+            await documentBuilder.waitUntil(state, token);
+            return await mutex.read(() => {
+                if (token.isCancellationRequested) {
+                    throw OperationCancelled;
+                }
+                return resolve(item, token);
+            }, ReadPriority.Immediate);
+        } catch (err) {
+            return responseError(err);
         }
     };
 }
