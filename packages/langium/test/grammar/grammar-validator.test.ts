@@ -1261,6 +1261,119 @@ describe('Property type is not a mix of cross-ref and non-cross-ref types.', () 
         expectNoIssues(validation);
     });
 
+    test('Cross-reference alternatives can use different terminals for the same target', async () => {
+        const validation = await validate(`
+            type Target = A | B;
+            A: name=ID;
+            B: name=QUALIFIED;
+            Call: target=([Target:ID] | [Target:QUALIFIED]);
+            terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+            terminal ID: /[a-z]+/;
+        `);
+        expectNoIssues(validation);
+    });
+
+    test('Inferred references to different targets need a common type', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=ID;
+            Call: target=[A:ID] | target=[B:ID];
+            terminal ID: /[a-z]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('A declared property cannot combine references to different targets', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=ID;
+            interface Base { target: @A | @B }
+            interface Call extends Base {}
+            Call returns Call: target=([A:ID] | [A:NUM]);
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expect(validation.diagnostics).toHaveLength(1);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('A declared reference to a named union provides a common target', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=QUALIFIED;
+            type Target = A | B;
+            interface Call { target: @Target }
+            Call returns Call: target=[A:ID] | target=[B:QUALIFIED];
+            terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+            terminal ID: /[a-z]+/;
+        `);
+        expectNoIssues(validation);
+    });
+
+    test('Grouped references to different targets can use a declared common type', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=QUALIFIED;
+            C: name=NUM;
+            type Target = A | B | C;
+            interface Call { target: @Target }
+            Call returns Call: target=([A:ID] | ([B:QUALIFIED] | [C:NUM]));
+            terminal QUALIFIED: /[a-z]+\\.[a-z]+/;
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expectNoIssues(validation);
+    });
+
+    test('Grouped references to different targets need a common type', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=NUM;
+            Call: target=([A:ID] | [B:NUM]);
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('A reference next to a rule call is only reported as mixed', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: 'b' name=ID;
+            Call: target=([A:ID] | B);
+            terminal ID: /[a-z]+/;
+        `);
+        expect(validation.diagnostics).toHaveLength(1);
+        expectError(validation, /Mixing a cross-reference with other types is not supported/, {});
+    });
+
+    test('References to different targets are reported next to an assignment of rule calls', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=NUM;
+            C: 'c' name=ID;
+            D: 'd' name=ID;
+            Call: target=([A:ID] | [B:NUM]) | target=(C | D);
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
+    test('References in a rule that returns a union type need a common type', async () => {
+        const validation = await validate(`
+            A: name=ID;
+            B: name=NUM;
+            interface CallA { target: @A }
+            interface CallB { target: @B }
+            type Call = CallA | CallB;
+            Call returns Call: target=([A:ID] | [B:NUM]);
+            terminal ID: /[a-z]+/;
+            terminal NUM: /[0-9]+/;
+        `);
+        expectError(validation, /References to different types in property "target"/, {});
+    });
+
     test('Parser rule property mixed.', async () => {
         const validation = await validate(`
         Rule:

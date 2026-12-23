@@ -15,7 +15,7 @@ import { extractAssignments } from '../internal-grammar-util.js';
 import { getExplicitRuleType } from '../../utils/grammar-utils.js';
 import { flattenPropertyUnion, InterfaceType, isArrayType, isInterfaceType, isMandatoryPropertyType, isPrimitiveType, isPropertyUnion, isReferenceType, isStringType, isTypeAssignable, isUnionType, isValueType, propertyTypeToString } from '../type-system/type-collector/types.js';
 import { getTypeOption, isDeclared, isInferred, isInferredAndDeclared } from '../workspace/documents.js';
-import { getDocument } from '../../utils/ast-utils.js';
+import { getDocument, streamAst } from '../../utils/ast-utils.js';
 
 export function registerTypeValidationChecks(services: LangiumGrammarServices): void {
     const registry = services.validation.ValidationRegistry;
@@ -89,6 +89,8 @@ export class LangiumGrammarTypesValidator {
     checkDeclaredAndInferredTypesConsistency(grammar: ast.Grammar, accept: ValidationAcceptor): void {
         const validationResources = (grammar.$document as LangiumGrammarDocument)?.validationResources;
         if (validationResources) {
+            const properties = new Set(Array.from(validationResources.typeToSuperProperties.values()).flat());
+            properties.forEach(prop => validateReferenceTargets(prop, accept));
             for (const typeInfo of validationResources.typeToValidationInfo.values()) {
                 if (isInferred(typeInfo) && typeInfo.inferred instanceof InterfaceType) {
                     validateInferredInterface(typeInfo.inferred as InterfaceType, accept);
@@ -269,6 +271,20 @@ function isCyclicType(type: ast.TypeDefinition | ast.AbstractType, visited: Set<
         return type.types.some(t => isCyclicType(t, new Set(visited)));
     }
     return false;
+}
+
+function validateReferenceTargets(prop: Property, accept: ValidationAcceptor): void {
+    const node = prop.astNodes.values().next().value;
+    const targets = Array.from(collectReferenceTypes(prop.type)).flatMap(ref => flattenPropertyUnion(ref.referenceType)).filter(isValueType);
+    if (node && new Set(targets.map(target => target.value.name)).size > 1 && !Array.from(prop.astNodes).some(isMixedAssignment)) {
+        accept('error', `References to different types in property "${prop.name}" require a common target type.`, { node });
+    }
+}
+
+// The reference type of a mixed assignment also contains the called rules
+function isMixedAssignment(node: AstNode): boolean {
+    return streamAst(node).some(ast.isCrossReference)
+        && streamAst(node).some(child => ast.isRuleCall(child) && ast.isAlternatives(child.$container));
 }
 
 function validateInferredInterface(inferredInterface: InterfaceType, accept: ValidationAcceptor): void {

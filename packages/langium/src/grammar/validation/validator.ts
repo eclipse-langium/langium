@@ -1240,6 +1240,7 @@ export class LangiumGrammarValidator {
         }
         let firstType: 'ref' | 'other';
         const foundMixed = streamAllContents(assignment.terminal)
+            .filter(node => ast.isAlternatives(node.$container) && !ast.isAlternatives(node))
             .map(node => ast.isCrossReference(node) ? 'ref' : 'other')
             .find(type => {
                 if (!firstType) {
