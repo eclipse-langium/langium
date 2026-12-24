@@ -9,7 +9,7 @@ import type { LangiumCompletionParser } from '../../parser/langium-parser.js';
 import type { NameProvider } from '../../references/name-provider.js';
 import type { ScopeProvider } from '../../references/scope-provider.js';
 import type { LangiumServices } from '../lsp-services.js';
-import type { AstNode, AstNodeDescription, AstReflection, CstNode, MultiReference, Mutable, Reference, ReferenceInfo } from '../../syntax-tree.js';
+import type { AstNode, AstNodeDescription, AstReflection, CstNode, GenericAstNode, MultiReference, Mutable, Reference, ReferenceInfo } from '../../syntax-tree.js';
 import type { CancellationToken } from '../../utils/cancellation.js';
 import type { MaybePromise } from '../../utils/promise-utils.js';
 import type { LangiumDocument, TextDocument } from '../../workspace/documents.js';
@@ -473,7 +473,8 @@ export class DefaultCompletionProvider implements CompletionProvider {
             const refInfo: ReferenceInfo = {
                 reference,
                 container: node,
-                property: assignment.feature
+                property: assignment.feature,
+                index: this.getReferenceIndex(node, assignment.feature, context)
             };
             try {
                 for (const candidate of this.getReferenceCandidates(refInfo, context)) {
@@ -483,6 +484,20 @@ export class DefaultCompletionProvider implements CompletionProvider {
                 console.error(err);
             }
         }
+    }
+
+    /**
+     * Computes the array index at which the completed reference is located in the given container property.
+     * This is the number of references in the array that start before the completed token.
+     *
+     * @returns The array index, or `undefined` if the property doesn't contain an array.
+     */
+    protected getReferenceIndex(container: AstNode, property: string, context: CompletionContext): number | undefined {
+        const references = (container as GenericAstNode)[property];
+        if (!Array.isArray(references)) {
+            return undefined;
+        }
+        return references.filter((ref: Reference | MultiReference) => ref.$refNode && ref.$refNode.offset < context.tokenOffset).length;
     }
 
     /**
