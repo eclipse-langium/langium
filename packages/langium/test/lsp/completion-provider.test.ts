@@ -375,6 +375,86 @@ describe('Completion within alternatives', () => {
     });
 });
 
+describe('Completion for references in list properties', async () => {
+
+    const grammar = `
+    grammar ReferenceIndexTest
+
+    entry Model: (entities+=Entity | imports+=Import | uses+=Use | names+=Names | paths+=Path)*;
+
+    Entity: 'entity' name=ID;
+    Import: 'import' path+=[Entity:ID] ('.' path+=[Entity:ID])*;
+    Use: 'use' entity=[Entity:ID];
+    Names: 'names' entities+=[Entity:FQN] (',' entities+=[Entity:FQN])*;
+    Path: '->' '(' segments+=Segments ')';
+    Segments: refs+=[+Entity:ID] ('/' refs+=[+Entity:ID])*;
+
+    FQN returns string: ID ('.' ID)*;
+
+    terminal ID: /[_a-zA-Z][\\w_]*/;
+    hidden terminal WS: /\\s+/;
+    `;
+
+    let refInfos: ReferenceInfo[] = [];
+    const services = await createServicesForGrammar({
+        grammar, module: {
+            lsp: {
+                CompletionProvider: (services) => new class extends DefaultCompletionProvider {
+                    protected override getReferenceCandidates(refInfo: ReferenceInfo, context: CompletionContext) {
+                        refInfos.push(refInfo);
+                        return super.getReferenceCandidates(refInfo, context);
+                    }
+                }(services)
+            }
+        } satisfies Module<LangiumServices, PartialLangiumServices>
+    });
+    const completion = expectCompletion(services);
+
+    async function expectIndices(text: string, property: string, expected: Array<number | undefined>): Promise<void> {
+        for (let index = 0; index < expected.length; index++) {
+            refInfos = [];
+            await completion({
+                text: `entity a entity b entity c ${text}`,
+                index,
+                assert: () => expect(refInfos.map(e => [e.property, e.index])).toEqual([[property, expected[index]]]),
+                disposeAfterCheck: true
+            });
+        }
+    }
+
+    test('Should provide the index of the first element', async () => {
+        await expectIndices('import <|>', 'path', [0]);
+        await expectIndices('import <|>a<|>', 'path', [0, 0]);
+    });
+
+    test('Should provide the index of a new last element', async () => {
+        await expectIndices('import a.<|>', 'path', [1]);
+        await expectIndices('import a.b.<|>', 'path', [2]);
+        await expectIndices('import a . b . <|> import c', 'path', [2]);
+    });
+
+    test('Should provide the index of an existing element', async () => {
+        await expectIndices('import <|>a<|>.<|>b<|>.<|>c<|>', 'path', [0, 0, 1, 1, 2, 2]);
+    });
+
+    test('Should provide the index of a missing element', async () => {
+        await expectIndices('import a.<|>.c', 'path', [1]);
+    });
+
+    test('Should provide the index of an element parsed by a data type rule', async () => {
+        await expectIndices('names a.b, <|>c<|>.d, <|>', 'entities', [1, 1, 2]);
+    });
+
+    test('Should provide the index of an element in a new AST node', async () => {
+        await expectIndices('-> ( <|>', 'refs', [0]);
+        await expectIndices('-> ( a/<|>b', 'refs', [1]);
+    });
+
+    test('Should not provide an index for a single reference', async () => {
+        await expectIndices('use <|>a<|>', 'entity', [undefined, undefined]);
+    });
+});
+
 describe('Path import completion', () => {
 
     const grammarServices = createLangiumGrammarServices(EmptyFileSystem).grammar;
