@@ -513,6 +513,79 @@ describe('Completion in data type rules', () => {
 
 });
 
+describe('Completion in comments', async () => {
+
+    const grammar = `
+    grammar CommentCompletionTest
+
+    entry Model: (persons+=Person | greetings+=Greeting)*;
+
+    Person: 'person' name=ID;
+    Greeting: 'hello' person=[Person:ID];
+
+    terminal ID: /[_a-zA-Z][\\w_]*/;
+    hidden terminal WS: /\\s+/;
+    hidden terminal ML_COMMENT: /\\/\\*[\\s\\S]*?\\*\\//;
+    hidden terminal SL_COMMENT: /\\/\\/[^\\n\\r]*/;
+    // Includes the line break at the end of the comment, if there is any
+    hidden terminal HASH_COMMENT: /#[^\\n\\r]*(\\r?\\n)?/;
+    `;
+
+    const services = await createServicesForGrammar({ grammar });
+    const completion = expectCompletion(services);
+
+    async function expectItems(text: string, expectedItems: string[]): Promise<void> {
+        const count = text.split('<|>').length - 1;
+        for (let index = 0; index < count; index++) {
+            await completion({ text, index, expectedItems, disposeAfterCheck: true });
+        }
+    }
+
+    test('Should not complete within a single-line comment', async () => {
+        await expectItems('person John\n/<|>/<|> <|>some<|> text<|>\nhello John', []);
+        await expectItems('person John // <|>some text<|>\r\nhello John', []);
+        await expectItems('person John\nhello //<|> text<|>\nJohn', []);
+        await expectItems('person John\n#<|> text<|>\nhello John', []);
+    });
+
+    test('Should not complete within a single-line comment at the end of the file', async () => {
+        await expectItems('person John\n//<|>', []);
+        await expectItems('person John\n// text<|>', []);
+        await expectItems('person John\n# text<|>', []);
+    });
+
+    test('Should not complete within a single-line comment in a document without other content', async () => {
+        await expectItems('//<|> <|>text<|>', []);
+    });
+
+    test('Should not complete within a single-line comment behind a syntax error', async () => {
+        await expectItems('person person John\nhello hello // <|>text<|>\nperson', []);
+    });
+
+    test('Should not complete within a multi-line comment', async () => {
+        await expectItems('person John\n/<|>*<|> some\n<|> text *<|>/\nhello John', []);
+    });
+
+    test('Should complete before a comment', async () => {
+        await expectItems('person John\n<|>// text', ['person', 'hello']);
+        await expectItems('person John\n<|>/* text */', ['person', 'hello']);
+        await expectItems('person John\nhello <|>// text', ['John']);
+    });
+
+    test('Should complete after a comment', async () => {
+        await expectItems('person John\n// text\n<|>', ['person', 'hello']);
+        await expectItems('person John\n# text\n<|>', ['person', 'hello']);
+        await expectItems('person John\n/* text */<|> <|>', ['person', 'hello']);
+        await expectItems('person John\nhello // text\n<|>', ['John']);
+        await expectItems('// text\n<|>', ['person', 'hello']);
+    });
+
+    test('Should complete within whitespace', async () => {
+        await expectItems('person John\n  <|>  \n<|>\n// text', ['person', 'hello']);
+        await expectItems('  <|>  ', ['person', 'hello']);
+    });
+});
+
 describe('Common prefixes', async () => {
 
     test('Can complete common prefixes in alternatives', async () => {
