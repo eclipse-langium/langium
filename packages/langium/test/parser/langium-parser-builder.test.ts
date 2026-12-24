@@ -1281,6 +1281,91 @@ describe('Unassigned subrules', () => {
 
 });
 
+describe('Assignments before unassigned subrules', () => {
+
+    async function expectDeclarations(grammar: string, text: string, expected: Array<Record<string, unknown>>): Promise<void> {
+        const parser = await parserFromGrammar(`
+            grammar Test
+            ${grammar}
+            terminal BOOL returns boolean: /true|false/;
+            terminal ID: /[a-zA-Z]+/;
+            hidden terminal WS: /\\s+/;
+        `);
+        for (const buildCst of [true, false]) {
+            const result = parser.parse(text, { buildCst });
+            expect(result.lexerErrors).toHaveLength(0);
+            expect(result.parserErrors).toHaveLength(0);
+            const declarations = (result.value as GenericAstNode).declarations as GenericAstNode[];
+            expect(declarations).toHaveLength(expected.length);
+            expected.forEach((properties, index) => expect(declarations[index]).toMatchObject(properties));
+        }
+    }
+
+    test('Boolean assignment is kept', async () => {
+        await expectDeclarations(`
+            entry Model: declarations+=Declaration*;
+            Declaration: (exported?='public')? (Entity | Enum);
+            Entity: 'entity' name=ID;
+            Enum: 'enum' name=ID;
+        `, 'public entity Foo public enum Bar entity Baz', [
+            { $type: 'Entity', name: 'Foo', exported: true },
+            { $type: 'Enum', name: 'Bar', exported: true },
+            { $type: 'Entity', name: 'Baz', exported: false }
+        ]);
+    });
+
+    test('Assignments are kept across nested subrules', async () => {
+        await expectDeclarations(`
+            entry Model: declarations+=Declaration*;
+            Declaration: (exported?='public')? Entity;
+            Entity: (abstract?='abstract')? Class;
+            Class: 'class' name=ID;
+        `, 'public abstract class A public class B abstract class C class D', [
+            { $type: 'Class', name: 'A', exported: true, abstract: true },
+            { $type: 'Class', name: 'B', exported: true, abstract: false },
+            { $type: 'Class', name: 'C', exported: false, abstract: true },
+            { $type: 'Class', name: 'D', exported: false, abstract: false }
+        ]);
+    });
+
+    test('Assignment is kept instead of a declared default value', async () => {
+        await expectDeclarations(`
+            interface Model { declarations: Entity[] }
+            interface Entity { name: string; visibility: string = 'private' }
+            entry Model returns Model: declarations+=Declaration*;
+            Declaration returns Entity: (visibility='public')? EntityBody;
+            EntityBody returns Entity: 'entity' name=ID;
+        `, 'public entity Foo entity Bar', [
+            { $type: 'Entity', name: 'Foo', visibility: 'public' },
+            { $type: 'Entity', name: 'Bar', visibility: 'private' }
+        ]);
+    });
+
+    test('Assignment is overridden by an assignment of the subrule', async () => {
+        await expectDeclarations(`
+            entry Model: declarations+=Declaration*;
+            Declaration: (exported?='public')? Entity;
+            Entity: 'entity' name=ID ('exported' exported=BOOL)?;
+        `, 'public entity A exported false public entity B entity C exported true entity D', [
+            { $type: 'Entity', name: 'A', exported: false },
+            { $type: 'Entity', name: 'B', exported: true },
+            { $type: 'Entity', name: 'C', exported: true },
+            { $type: 'Entity', name: 'D', exported: false }
+        ]);
+    });
+
+    test('Assignment is not passed to the node of an assigned action', async () => {
+        await expectDeclarations(`
+            entry Model: declarations+=Declaration*;
+            Declaration: (exported?='public')? Entity;
+            Entity: 'entity' name=ID ({infer Extended.base=current} 'extended')?;
+        `, 'public entity Foo extended', [
+            { $type: 'Extended', exported: true, base: { $type: 'Entity', name: 'Foo', exported: false } }
+        ]);
+    });
+
+});
+
 describe('Handling hidden nodes', () => {
     test('Should find comment node of element affected by an assigned action', async () => {
         const grammar = createLangiumGrammarServices(EmptyFileSystem);
