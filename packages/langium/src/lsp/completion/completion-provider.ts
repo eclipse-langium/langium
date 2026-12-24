@@ -24,7 +24,7 @@ import type { MarkupContent } from 'vscode-languageserver';
 import { CompletionItemKind, CompletionList, Position } from 'vscode-languageserver';
 import * as ast from '../../languages/generated/ast.js';
 import { assignMandatoryProperties, getContainerOfType } from '../../utils/ast-utils.js';
-import { findDeclarationNodeAtOffset, findLeafNodeBeforeOffset, getDatatypeNode } from '../../utils/cst-utils.js';
+import { findDeclarationNodeAtOffset, findLeafNodeAtOffset, findLeafNodeBeforeOffset, getDatatypeNode } from '../../utils/cst-utils.js';
 import { getEntryRule } from '../../utils/grammar-utils.js';
 import { stream, type Stream } from '../../utils/stream.js';
 import { findFirstFeatures, findNextFeatures } from './follow-element-computation.js';
@@ -267,6 +267,9 @@ export class DefaultCompletionProvider implements CompletionProvider {
         const textDocument = document.textDocument;
         const text = textDocument.getText();
         const offset = textDocument.offsetAt(position);
+        if (this.isInsideComment(cst, text, offset)) {
+            return;
+        }
         const partialContext = {
             document,
             textDocument,
@@ -348,6 +351,26 @@ export class DefaultCompletionProvider implements CompletionProvider {
                 features: this.findFeaturesAt(textDocument, nextTokenStart),
             };
         }
+    }
+
+    /**
+     * Determines whether the given offset is inside of a comment, i.e. whether text typed at this position becomes part of the comment.
+     *
+     * By default, no completion is offered in this case. Override this method to change that behavior.
+     */
+    protected isInsideComment(cst: CstNode, text: string, offset: number): boolean {
+        // All hidden nodes in the CST are comments, since whitespace tokens are skipped by the lexer
+        const comment = offset > 0 ? findLeafNodeAtOffset(cst, offset - 1) : undefined;
+        if (!comment?.hidden) {
+            return false;
+        }
+        if (offset < comment.end) {
+            return true;
+        }
+        // The cursor is directly behind the comment. A single-line comment continues when typing at this position,
+        // while a comment with an end delimiter doesn't. We use the lexer to tell them apart.
+        const { hidden } = this.lexer.tokenize(text.substring(0, offset) + 'a');
+        return hidden.some(token => token.startOffset === comment.offset && token.endOffset === offset);
     }
 
     protected performNextTokenCompletion(document: LangiumDocument, text: string, _offset: number, _end: number): boolean {
